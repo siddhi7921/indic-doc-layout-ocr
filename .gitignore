@@ -22,3 +22,10 @@ frontend/.env.local
 Thumbs.db
 .vscode/
 .idea/
+node_modules/
+dist/
+build/
+.next/
+.env.local
+.vercel/
+*.pyc
