@@ -4,19 +4,31 @@ FastAPI Microservice for Multilingual Document Layout Analysis & Structured OCR.
 
 import time
 import uuid
-from typing import List
+from typing import List, Optional
 import cv2
 import numpy as np
-from fastapi import FastAPI, File, UploadFile, HTTPException
+from fastapi import FastAPI, File, Form, UploadFile, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 try:
     from app.detector import DocumentLayoutDetector
+    from app.gemini_extractor import (
+        GeminiConfigError,
+        MultimodalExtractionResponse,
+        extract_with_gemini,
+        is_gemini_configured,
+    )
     from app.ocr_engine import MultilingualOCREngine
     from app.xy_cut import recursive_xy_cut
 except ModuleNotFoundError:
     from detector import DocumentLayoutDetector
+    from gemini_extractor import (
+        GeminiConfigError,
+        MultimodalExtractionResponse,
+        extract_with_gemini,
+        is_gemini_configured,
+    )
     from ocr_engine import MultilingualOCREngine
     from xy_cut import recursive_xy_cut
 
@@ -85,6 +97,7 @@ def health_check():
         "status": "ok",
         "detector_backend": detector.backend_mode,
         "ocr_languages": ocr_engine.languages,
+        "gemini_configured": is_gemini_configured(),
     }
 
 
@@ -142,3 +155,30 @@ async def analyze_document(file: UploadFile = File(...)):
         blocks=structured_blocks,
         markdown=markdown_output,
     )
+
+
+@app.post("/api/v1/extract", response_model=MultimodalExtractionResponse)
+async def extract_document_multimodal(
+    file: UploadFile = File(...),
+    document_type: str = Form("auto"),
+    prompt: Optional[str] = Form(None),
+):
+    if not file.content_type or not file.content_type.startswith("image/"):
+        raise HTTPException(status_code=400, detail="Please upload a PNG, JPG, or WEBP image.")
+
+    raw_bytes = await file.read()
+    if not raw_bytes:
+        raise HTTPException(status_code=400, detail="Uploaded image is empty.")
+
+    try:
+        return extract_with_gemini(
+            image_bytes=raw_bytes,
+            mime_type=file.content_type,
+            filename=file.filename or "document.png",
+            document_type=document_type,
+            prompt=prompt,
+        )
+    except GeminiConfigError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Gemini extraction failed: {exc}") from exc

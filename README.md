@@ -214,6 +214,23 @@ Accepts `multipart/form-data` with an image `file` (`image/png`, `image/jpeg`, `
 }
 ```
 
+### `POST /api/v1/extract` (Gemini Multimodal Extraction)
+Accepts `multipart/form-data` with:
+- `file` (required): PNG, JPG, or WEBP document image
+- `document_type` (optional, default `auto`): Hint such as `invoice`, `form`, `newspaper`, `receipt`, or `academic_paper`
+- `prompt` (optional): Specific question to answer from the document
+
+Requires `GEMINI_API_KEY` (and optional `GEMINI_MODEL`, defaulting to `gemini-2.5-flash`) — see [`backend/.env.example`](backend/.env.example).
+
+```bash
+curl -X POST http://localhost:8000/api/v1/extract \
+  -F "file=@sample_invoice.png" \
+  -F "document_type=invoice" \
+  -F "prompt=What is the total amount due?"
+```
+
+Returns structured JSON containing `document_type`, `detected_languages`, `summary`, `key_values`, optional `markdown_table`, `answer`, and `raw_structured_data`.
+
 ---
 
 ## Author
